@@ -1,5 +1,22 @@
-import { describe, expect, it } from "vitest";
+import type { AutocompleteProvider } from "@earendil-works/pi-tui";
+import type { SessionResult } from "@harness/session-store";
+import { searchSessions, searchSessionsByName } from "@harness/session-store";
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { createSessionAutocompleteProvider } from "./provider";
 import { extractSessionToken, isInsideCodeSpan } from "./tokens";
+
+vi.mock("@harness/session-store", () => ({
+  searchSessions: vi.fn(),
+  searchSessionsByName: vi.fn(),
+}));
 
 describe("isInsideCodeSpan", () => {
   it("is false when there are no backticks", () => {
@@ -85,5 +102,125 @@ describe("extractSessionToken", () => {
   it("does not treat the trailing @ of a file attachment as a session token", () => {
     // `@@<uuid> @` — cursor right after the file-attachment @
     expect(extractSessionToken("@@12345678-1234 @")).toBeUndefined();
+  });
+});
+
+function makeSession(id: string, name: string): SessionResult {
+  return {
+    id,
+    path: `/sessions/${id}.jsonl`,
+    cwd: "/project",
+    name,
+    created: "2026-01-01T00:00:00.000Z",
+    modified: "2026-01-02T00:00:00.000Z",
+    messageCount: 1,
+    matchMode: "browse",
+    matchedType: null,
+    matchedEntryId: null,
+    matchedAt: null,
+  };
+}
+
+describe("session autocomplete provider", () => {
+  const current = {
+    getSuggestions: async () => null,
+    applyCompletion: () => ({ lines: [], cursorLine: 0, cursorCol: 0 }),
+  } as AutocompleteProvider;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(searchSessions).mockReset().mockResolvedValue([]);
+    vi.mocked(searchSessionsByName).mockReset().mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function getSuggestions(input: string) {
+    const provider = createSessionAutocompleteProvider(
+      current,
+      "/project",
+      "current-session",
+    );
+    const pending = provider.getSuggestions([input], 0, input.length, {
+      signal: new AbortController().signal,
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    return pending;
+  }
+
+  it.each(["@@", "@@@"])("adds a space after %s completions", (prefix) => {
+    const provider = createSessionAutocompleteProvider(
+      current,
+      "/project",
+      "current-session",
+    );
+    const id = "12345678-1234-1234-1234-1234567890ab";
+    const input = `refer ${prefix}abc`;
+    const result = provider.applyCompletion(
+      [input],
+      0,
+      input.length,
+      { value: `@@${id}`, label: id },
+      `${prefix}abc`,
+    );
+    const line = `refer @@${id} `;
+
+    expect(result).toEqual({
+      lines: [line],
+      cursorLine: 0,
+      cursorCol: line.length,
+    });
+  });
+
+  it("fuzzy matches session names without displaying short IDs", async () => {
+    const match = makeSession(
+      "12345678-1234-1234-1234-1234567890ab",
+      "Review completion architecture",
+    );
+    vi.mocked(searchSessionsByName).mockResolvedValue([
+      match,
+      makeSession("other-session", "Unrelated"),
+    ]);
+
+    const suggestions = await getSuggestions("@@rca");
+
+    assert(suggestions);
+    expect(suggestions.items.map((item) => item.value)).toEqual([
+      `@@${match.id}`,
+    ]);
+    expect(suggestions.items[0]?.label).not.toContain(match.id.slice(0, 8));
+  });
+
+  it("matches pasted ID prefixes", async () => {
+    const match = makeSession(
+      "abc12345-1234-1234-1234-1234567890ab",
+      "Target session",
+    );
+    vi.mocked(searchSessionsByName).mockResolvedValue([
+      makeSession("other-session", "abc123 in the name"),
+      match,
+    ]);
+
+    const suggestions = await getSuggestions("@@abc123");
+
+    assert(suggestions);
+    expect(suggestions.items[0]?.value).toBe(`@@${match.id}`);
+  });
+
+  it("merges name and content matches without duplicates", async () => {
+    const nameMatch = makeSession("name-match", "Completion review");
+    const contentMatch = makeSession("content-match", "Other session");
+    vi.mocked(searchSessionsByName).mockResolvedValue([nameMatch]);
+    vi.mocked(searchSessions).mockResolvedValue([nameMatch, contentMatch]);
+
+    const suggestions = await getSuggestions("@@completion");
+
+    assert(suggestions);
+    expect(suggestions.items.map((item) => item.value)).toEqual([
+      "@@name-match",
+      "@@content-match",
+    ]);
   });
 });

@@ -7,6 +7,7 @@ import type {
   AutocompleteProvider,
   AutocompleteSuggestions,
 } from "@earendil-works/pi-tui";
+import { fuzzyFilter } from "@earendil-works/pi-tui";
 import { replaceAutocompletePrefix } from "@harness/completion";
 import type { SessionResult } from "@harness/session-store";
 import { searchSessions, searchSessionsByName } from "@harness/session-store";
@@ -81,18 +82,40 @@ export function createSessionAutocompleteProvider(
 
       try {
         const { token, global } = sessionToken;
-        const query = token === "" ? "*" : token;
         const searchCwd = global ? undefined : cwd;
-
-        // Use session-name LIKE for recent sessions and short tokens
-        // (FTS is ~10s for single chars).
         const useFts = token.length >= FTS_MIN_TOKEN_LEN;
-        const results = await (useFts
-          ? searchSessions({ query, cwd: searchCwd }, options.signal)
-          : searchSessionsByName(token, searchCwd));
+        const [candidates, contentResults] = await Promise.all([
+          token === ""
+            ? searchSessions({ query: "*", cwd: searchCwd }, options.signal)
+            : searchSessionsByName("", searchCwd),
+          useFts
+            ? searchSessions({ query: token, cwd: searchCwd }, options.signal)
+            : Promise.resolve([]),
+        ]);
 
         if (options.signal.aborted) {
           return null;
+        }
+
+        const tokenLower = token.toLowerCase();
+        const idMatches = candidates.filter((result) =>
+          result.id.toLowerCase().startsWith(tokenLower),
+        );
+        const nameMatches = fuzzyFilter(
+          candidates,
+          token,
+          (result) => result.name ?? "",
+        );
+        const results: SessionResult[] = [];
+        const seen = new Set<string>();
+        for (const result of [
+          ...idMatches,
+          ...nameMatches,
+          ...contentResults,
+        ]) {
+          if (seen.has(result.id)) continue;
+          seen.add(result.id);
+          results.push(result);
         }
 
         if (results.length === 0) {
@@ -102,7 +125,6 @@ export function createSessionAutocompleteProvider(
         const items: AutocompleteItem[] = results.map((r: SessionResult) => {
           const isCurrent = r.id === currentSessionId;
           const name = r.name || "(untitled session)";
-          const shortId = r.id.slice(0, 8);
           const modified = r.modified || "";
           const relativeTime = modified ? formatRelativeTime(modified) : "";
           const currentLabel = isCurrent ? " \u30fb" : "";
@@ -113,8 +135,8 @@ export function createSessionAutocompleteProvider(
           return {
             value: `${SESSION_AUTOCOMPLETE_PREFIX}${r.id}`,
             label: relativeTime
-              ? `${shortId}${currentLabel} \u00b7 ${relativeTime}${score}`
-              : `${shortId}${currentLabel}${score}`,
+              ? `${relativeTime}${currentLabel}${score}`
+              : `${currentLabel.trim()}${score}`,
             description: `${name}${cwdDisplay}`,
           };
         });
@@ -142,7 +164,7 @@ export function createSessionAutocompleteProvider(
           cursorLine,
           cursorCol,
           prefix,
-          item.value,
+          `${item.value} `,
         );
       }
 
