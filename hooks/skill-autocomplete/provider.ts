@@ -9,7 +9,7 @@
  * - `?<token>` or `??<token>` (at least one filter character): shows filtered skills;
  *   pressing Enter replaces `?<token>` with a stable inline skill reference.
  * - `??`: shows every skill without requiring filter text.
- * - `???<token>`: inserts the selected skill's SKILL.md path.
+ * - `???<token>`: inserts the selected skill's directory path.
  * - `? ` does not show suggestions.
  */
 
@@ -100,7 +100,8 @@ export function createSkillAutocompleteProvider(
         if (skills.length === 0) return null;
 
         const items: AutocompleteItem[] = skills.map((skill) => ({
-          value: skillToken.trigger === "???" ? skill.fullPath : skill.name,
+          value:
+            skillToken.trigger === "???" ? `${skill.directory}/` : skill.name,
           label: skill.name,
           description: prefixDescription(
             skill.description ?? skill.directory,
@@ -131,7 +132,7 @@ export function createSkillAutocompleteProvider(
           cursorLine,
           cursorCol,
           prefix,
-          `${item.value} `,
+          item.value,
         );
       }
 

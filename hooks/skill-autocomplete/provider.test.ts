@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AutocompleteProvider } from "@earendil-works/pi-tui";
 import { vol } from "memfs";
@@ -6,8 +7,10 @@ import { expandSkillReferences } from "./expand";
 import { createSkillAutocompleteProvider, extractSkillToken } from "./provider";
 import { listSkills, loadPinnedSkills, type SkillsRoot } from "./skills";
 
-function addSkills(skills: Record<string, string>): SkillsRoot[] {
-  const root = "/skills";
+function addSkills(
+  skills: Record<string, string>,
+  root = "/skills",
+): SkillsRoot[] {
   vol.fromJSON(
     Object.fromEntries(
       Object.entries(skills).map(([name, content]) => [
@@ -140,7 +143,25 @@ test("shows skill paths for ??? completions", async () => {
 
   expect(suggestions).toMatchObject({
     prefix: "???al",
-    items: [{ value: "/skills/alpha/SKILL.md", label: "alpha" }],
+    items: [{ value: "/skills/alpha/", label: "alpha" }],
+  });
+});
+
+test("shows tilde paths for skills under the home directory", async () => {
+  const roots = addSkills(
+    {
+      alpha:
+        "---\nname: alpha\ndescription: Alpha skill description\n---\n\nalpha instructions",
+    },
+    join(homedir(), "skills"),
+  );
+  const provider = createSkillAutocompleteProvider(current, roots);
+  const suggestions = await provider.getSuggestions(["???al"], 0, 5, {
+    signal: new AbortController().signal,
+  });
+
+  expect(suggestions).toMatchObject({
+    items: [{ value: "~/skills/alpha/", label: "alpha" }],
   });
 });
 
@@ -150,14 +171,14 @@ test("applies a skill path completion by replacing the ??? token", () => {
     ["read ???alp"],
     0,
     11,
-    { value: "/skills/alpha/SKILL.md", label: "alpha" },
+    { value: "~/skills/alpha/", label: "alpha" },
     "???alp",
   );
 
   expect(result).toEqual({
-    lines: ["read /skills/alpha/SKILL.md "],
+    lines: ["read ~/skills/alpha/"],
     cursorLine: 0,
-    cursorCol: 28,
+    cursorCol: 20,
   });
 });
 
