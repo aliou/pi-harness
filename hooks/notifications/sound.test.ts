@@ -176,7 +176,8 @@ describe("setupSoundConsumer", () => {
     expect(pi.exec).not.toHaveBeenCalled();
   });
 
-  it("does not play inside Rex", () => {
+  it("plays inside Rex", () => {
+    Object.defineProperty(process, "platform", { value: "darwin" });
     process.env.REX_BLOCK = "block:1";
 
     const pi = createMockPi();
@@ -184,7 +185,10 @@ describe("setupSoundConsumer", () => {
 
     pi.events.emit(AD_NOTIFY_DONE_EVENT, { status: "ok" });
 
-    expect(pi.exec).not.toHaveBeenCalled();
+    expect(pi.exec).toHaveBeenCalledWith(
+      expect.stringContaining("play-alert-sound"),
+      ["/System/Library/Sounds/Funk.aiff"],
+    );
   });
 
   it("does not depend on stdout.isTTY", () => {
