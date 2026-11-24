@@ -16,6 +16,7 @@ export interface RexBlock {
   windowId: string;
   windowLabel: string;
   blockLabel: string;
+  title?: string;
   focused: boolean;
 }
 

@@ -21,6 +21,14 @@ function makeMockPi(snapshot: RexSnapshot) {
           stderr: "",
         };
       }
+      if (args[0] === "block") {
+        const block = snapshot.blocks.find((b) => b.blockId === args[5]);
+        return {
+          code: 0,
+          stdout: JSON.stringify({ title: block?.title ?? "" }),
+          stderr: "",
+        };
+      }
       const sessionId = args[2];
       const session = snapshot.sessions.find((s) => s.sessionId === sessionId);
       const blocks = snapshot.blocks.filter((b) => b.sessionId === sessionId);
@@ -79,6 +87,7 @@ const snapshot: RexSnapshot = {
       windowId: "window:w1",
       windowLabel: "Window w1",
       blockLabel: "shell",
+      title: "this is the updated title · pi-harness",
       focused: true,
     },
     {
@@ -137,6 +146,17 @@ describe("createRexAutocompleteProvider", () => {
       `${REX_PREFIX}block:block:1`,
       `${REX_PREFIX}block:block:3`,
     ]);
+  });
+
+  it("uses terminal titles for block labels and matching", async () => {
+    const { run } = provider("@rex:block:pi-harness", makeMockCurrent([]));
+    const result = await run();
+    expect(result?.items.map((i) => i.value)).toEqual([
+      `${REX_PREFIX}block:block:1`,
+    ]);
+    expect(result?.items[0]?.label).toBe(
+      "homelab · this is the updated title · pi-harness",
+    );
   });
 
   it("marks the current session and block", async () => {

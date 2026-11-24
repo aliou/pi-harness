@@ -83,8 +83,10 @@ function buildItems(
       );
     });
     for (const block of blocks) {
+      const blockLabel = block.title || block.blockLabel;
       if (
         !matchesToken(
+          blockLabel,
           block.blockLabel,
           block.sessionLabel,
           block.windowLabel,
@@ -95,7 +97,7 @@ function buildItems(
       const isCurrent = self.blockId === block.blockId;
       items.push({
         value: `${REX_PREFIX}block:${block.blockId}`,
-        label: `${block.sessionLabel} · ${block.blockLabel}${isCurrent ? " (you)" : ""}`,
+        label: `${block.sessionLabel} · ${blockLabel}${isCurrent ? " (you)" : ""}`,
         description: `block · ${block.sessionLabel} · ${block.windowLabel} · ${block.blockId}`,
       });
     }

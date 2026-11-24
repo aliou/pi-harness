@@ -5,6 +5,10 @@ interface RawSessionList {
   sessions: { session_id: string; label: string }[];
 }
 
+interface RawTitle {
+  title: string;
+}
+
 interface RawInspect {
   session_id: string;
   label: string;
@@ -45,7 +49,20 @@ export async function fetchRexSnapshot(
     }),
   );
 
-  return { sessions, blocks: inspected.flat() };
+  const blocks = await Promise.all(
+    inspected.flat().map(async (block): Promise<RexBlock> => {
+      const result = await pi.exec(
+        "rex",
+        ["block", "call", "-s", block.sessionId, "-b", block.blockId, "title"],
+        { signal, timeout: 5000 },
+      );
+      if (result.code !== 0) return block;
+      const { title } = parseJson<RawTitle>(result.stdout);
+      return title ? { ...block, title } : block;
+    }),
+  );
+
+  return { sessions, blocks };
 }
 
 function parseJson<T>(stdout: string): T {
