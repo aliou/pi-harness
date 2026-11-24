@@ -16,7 +16,7 @@ vi.mock("node:fs/promises", async () => {
 // Tests must not inherit the host terminal: running the suite inside Herdr
 // or Rex, or with PI_PROGRAM_STATUS set, would change what the notification
 // hooks write.
-const HOST_TERMINAL_ENV = ["HERDR_ENV", "PI_PROGRAM_STATUS", "REX_SESSION"];
+const HOST_TERMINAL_ENV = ["HERDR_ENV", "PI_PROGRAM_STATUS", "REX_BLOCK"];
 
 beforeEach(() => {
   for (const name of HOST_TERMINAL_ENV) delete process.env[name];

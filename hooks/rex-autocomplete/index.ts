@@ -3,12 +3,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createRexAutocompleteProvider } from "./provider";
 
 export default function (pi: ExtensionAPI) {
-  if (!process.env.REX_SESSION && !process.env.REX_BLOCK) return;
+  if (!process.env.REX_BLOCK) return;
 
   pi.on("session_start", (_event, ctx) => {
     ctx.ui.addAutocompleteProvider((current) =>
       createRexAutocompleteProvider(current, pi, {
-        sessionId: process.env.REX_SESSION,
         blockId: process.env.REX_BLOCK,
       }),
     );

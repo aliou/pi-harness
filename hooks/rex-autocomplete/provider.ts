@@ -39,7 +39,6 @@ function replaceAutocompletePrefix(
 }
 
 interface SelfIds {
-  sessionId?: string;
   blockId?: string;
 }
 
@@ -54,11 +53,14 @@ function buildItems(
   const lower = query.toLowerCase();
   const matchesToken = (...fields: string[]) =>
     !lower || fields.some((f) => f.toLowerCase().includes(lower));
+  const currentSessionId = snapshot.blocks.find(
+    (block) => block.blockId === self.blockId,
+  )?.sessionId;
 
   if (kind !== "block") {
     for (const session of snapshot.sessions) {
       if (!matchesToken(session.label, session.sessionId)) continue;
-      const isCurrent = self.sessionId === session.sessionId;
+      const isCurrent = currentSessionId === session.sessionId;
       items.push({
         value: `${REX_PREFIX}session:${session.sessionId}`,
         label: `${session.label}${isCurrent ? " (you)" : ""}`,

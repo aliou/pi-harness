@@ -141,7 +141,6 @@ describe("createRexAutocompleteProvider", () => {
 
   it("marks the current session and block", async () => {
     const { run } = provider("@rex:", makeMockCurrent([]), {
-      sessionId: sessionA.sessionId,
       blockId: "block:2",
     });
     const result = await run();

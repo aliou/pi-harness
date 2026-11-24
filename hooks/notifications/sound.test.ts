@@ -177,7 +177,7 @@ describe("setupSoundConsumer", () => {
   });
 
   it("does not play inside Rex", () => {
-    process.env.REX_SESSION = "session:1";
+    process.env.REX_BLOCK = "block:1";
 
     const pi = createMockPi();
     setupSoundConsumer(pi);

@@ -29,7 +29,7 @@ describe("shouldUseTerminalEffects", () => {
   });
 
   it("returns false inside Rex", () => {
-    expect(shouldUseTerminalEffects({ REX_SESSION: "session:1" }, true)).toBe(
+    expect(shouldUseTerminalEffects({ REX_BLOCK: "block:1" }, true)).toBe(
       false,
     );
   });

@@ -4,5 +4,5 @@
  * silent; they are the fallback for other terminals.
  */
 export function isManagedTerminal(env: NodeJS.ProcessEnv): boolean {
-  return env.HERDR_ENV === "1" || Boolean(env.REX_SESSION);
+  return env.HERDR_ENV === "1" || Boolean(env.REX_BLOCK);
 }
