@@ -12,9 +12,11 @@ import type {
   ReadonlyFooterDataProvider,
   Theme,
 } from "@earendil-works/pi-coding-agent";
+import type { TuiMouseEvent } from "@earendil-works/pi-tui";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import {
   AD_EDITOR_STASH_CHANGED_EVENT,
+  AD_PALETTE_OPEN_EVENT,
   type AdEditorStashChangedEvent,
   FAST_ENTRY_TYPE,
   FAST_STATUS_CHANGED_EVENT,
@@ -46,6 +48,8 @@ export function createCustomFooter(pi: ExtensionAPI) {
   let requestRender: (() => void) | undefined;
   let gitStatusWatcher: GitStatusWatcher | undefined;
   let stashHasContent = false;
+  let projectNameWidth = 0;
+  let projectNameRow = 0;
 
   pi.events.on(AD_EDITOR_STASH_CHANGED_EVENT, (data: unknown) => {
     const event = data as AdEditorStashChangedEvent;
@@ -97,6 +101,7 @@ export function createCustomFooter(pi: ExtensionAPI) {
 
     const gitStatus = gitStatusWatcher?.getStatus();
     const pathData = buildPathParts(theme, branch, gitStatus, stashHasContent);
+    projectNameWidth = pathData.projectNameWidth;
 
     const statsParts = buildStatsParts(theme, usage, contextUsage);
     const statsLine = statsParts.join(" ");
@@ -170,6 +175,7 @@ export function createCustomFooter(pi: ExtensionAPI) {
         );
         const truncPath = truncateToWidth(pathData.path, availForPath, "...");
         const truncPathWidth = visibleWidth(truncPath);
+        projectNameWidth = Math.min(projectNameWidth, truncPathWidth);
         const truncLeft = truncPath;
         const truncLeftWidth = truncPathWidth;
 
@@ -253,8 +259,12 @@ export function createCustomFooter(pi: ExtensionAPI) {
     // renders these on their own line; a custom footer must too, or they
     // are silently dropped.
     const statusLine = buildStatusLine(footer_data.getExtensionStatuses());
-    if (statusLine === undefined) return [line1, line2];
+    if (statusLine === undefined) {
+      projectNameRow = 0;
+      return [line1, line2];
+    }
 
+    projectNameRow = 1;
     return [
       truncateToWidth(statusLine, width, theme.fg("thinkingMinimal", "...")),
       line1,
@@ -286,6 +296,22 @@ export function createCustomFooter(pi: ExtensionAPI) {
             unsub();
           },
           invalidate() {},
+          // The TUI only delivers "click" to a component whose "press" it
+          // accepted, so the palette opens on press and the follow-up click
+          // falls through.
+          handleMouse(event: TuiMouseEvent) {
+            if (
+              event.type !== "press" ||
+              event.button !== "left" ||
+              event.y !== projectNameRow ||
+              event.x < 0 ||
+              event.x >= projectNameWidth
+            ) {
+              return undefined;
+            }
+            pi.events.emit(AD_PALETTE_OPEN_EVENT, undefined);
+            return { handled: true };
+          },
           render(width: number): string[] {
             return renderFooter(width, theme, footerData);
           },

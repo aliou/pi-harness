@@ -6,6 +6,7 @@ interface PathPartsResult {
   /** The styled path string (project name only). */
   path: string;
   pathWidth: number;
+  projectNameWidth: number;
   /** The styled branch + git status string. Undefined when no branch. */
   branch?: string;
   branchWidth: number;
@@ -84,6 +85,7 @@ export function buildPathParts(
   return {
     path: pathPart,
     pathWidth,
+    projectNameWidth: visibleWidth(projectName),
     branch: branchPart,
     branchWidth,
     width: totalWidth,

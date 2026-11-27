@@ -4,6 +4,7 @@ import type {
   ReadonlyFooterDataProvider,
   Theme,
 } from "@earendil-works/pi-coding-agent";
+import type { TuiMouseEvent } from "@earendil-works/pi-tui";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { createCommandContext } from "@harness/test-utils/pi-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +19,10 @@ vi.mock("../lib/git-status", () => ({
   },
 }));
 
-import { FAST_STATUS_CHANGED_EVENT } from "@harness/events";
+import {
+  AD_PALETTE_OPEN_EVENT,
+  FAST_STATUS_CHANGED_EVENT,
+} from "@harness/events";
 import { FAST_MARK } from "../lib/model";
 import { createCustomFooter } from "./footer";
 
@@ -40,6 +44,7 @@ function createFooterData(
 
 interface Captured {
   render(width: number): string[];
+  handleMouse?(event: TuiMouseEvent): unknown;
   dispose(): void;
 }
 
@@ -47,6 +52,7 @@ interface Fixture {
   component: Captured;
   notify: (event: string, data: unknown) => void;
   setFastEnabled: (enabled: boolean) => void;
+  emit: ReturnType<typeof vi.fn>;
   dispose: () => void;
 }
 
@@ -179,6 +185,7 @@ function createFixture(
 
   return {
     component,
+    emit: pi.events.emit as ReturnType<typeof vi.fn>,
     setFastEnabled: (enabled: boolean) => {
       fastData.enabled = enabled;
     },
@@ -210,6 +217,105 @@ describe("custom footer width safety", () => {
     for (const line of lines) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(10);
     }
+  });
+});
+
+describe("project name mouse handling", () => {
+  let fixture: Fixture;
+  afterEach(() => fixture?.dispose());
+
+  it("opens the palette when the project name is pressed", () => {
+    fixture = createFixture();
+    fixture.component.render(120);
+
+    const result = fixture.component.handleMouse?.({
+      type: "press",
+      button: "left",
+      x: 0,
+      y: 0,
+      screenX: 0,
+      screenY: 0,
+      width: 120,
+      height: 2,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    });
+
+    expect(result).toEqual({ handled: true });
+    expect(fixture.emit).toHaveBeenCalledWith(AD_PALETTE_OPEN_EVENT, undefined);
+  });
+
+  it("uses the project row below extension statuses", () => {
+    fixture = createFixture({ statuses: new Map([["test", "status"]]) });
+    fixture.component.render(120);
+
+    const result = fixture.component.handleMouse?.({
+      type: "press",
+      button: "left",
+      x: 0,
+      y: 1,
+      screenX: 0,
+      screenY: 1,
+      width: 120,
+      height: 3,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    });
+
+    expect(result).toEqual({ handled: true });
+    expect(fixture.emit).toHaveBeenCalledWith(AD_PALETTE_OPEN_EVENT, undefined);
+  });
+
+  it("uses the truncated project width on narrow footers", () => {
+    fixture = createFixture();
+    fixture.component.render(10);
+
+    const result = fixture.component.handleMouse?.({
+      type: "click",
+      button: "left",
+      x: 9,
+      y: 0,
+      screenX: 9,
+      screenY: 0,
+      width: 10,
+      height: 2,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    });
+
+    expect(result).toBeUndefined();
+    expect(fixture.emit).not.toHaveBeenCalledWith(
+      AD_PALETTE_OPEN_EVENT,
+      undefined,
+    );
+  });
+
+  it("ignores clicks outside the project name", () => {
+    fixture = createFixture();
+    fixture.component.render(120);
+
+    const result = fixture.component.handleMouse?.({
+      type: "press",
+      button: "left",
+      x: 100,
+      y: 0,
+      screenX: 100,
+      screenY: 0,
+      width: 120,
+      height: 2,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    });
+
+    expect(result).toBeUndefined();
+    expect(fixture.emit).not.toHaveBeenCalledWith(
+      AD_PALETTE_OPEN_EVENT,
+      undefined,
+    );
   });
 });
 

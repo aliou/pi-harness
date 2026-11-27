@@ -9,6 +9,7 @@
     "./editor": "./editor.ts"
   },
   "dependencies": {
+    "@aliou/pi-utils-ui": "^0.4.1",
     "@earendil-works/pi-tui": "*"
   }
 }

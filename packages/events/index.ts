@@ -1,3 +1,17 @@
+import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+
+export const AD_PALETTE_REGISTER_EVENT = "ad:palette:register";
+export const AD_PALETTE_READY_EVENT = "ad:palette:ready";
+export const AD_PALETTE_OPEN_EVENT = "ad:palette:open";
+
+export interface AdPaletteCommand {
+  id: string;
+  title: string;
+  description?: string;
+  keywords?: string[];
+  execute: (ctx: ExtensionCommandContext) => void | Promise<void>;
+}
+
 export const AD_NOTIFY_DANGEROUS_EVENT = "ad:notify:dangerous";
 export const AD_NOTIFY_ATTENTION_EVENT = "ad:notify:attention";
 export const AD_NOTIFY_DONE_EVENT = "ad:notify:done";
@@ -55,6 +69,26 @@ export const NVIM_UNDO_REQUEST_TOOLS_EVENT = "neovim:undo:request-tools";
 
 export const FAST_ENTRY_TYPE = "rig:fast";
 export const FAST_STATUS_CHANGED_EVENT = "rig:fast:status-changed";
+export const FAST_STATUS_REQUEST_EVENT = "rig:fast:status-request";
+export const FLEX_STATUS_REQUEST_EVENT = "rig:flex:status-request";
+
+export interface FastStatus {
+  enabled: boolean;
+  pending: boolean;
+}
+
+export interface FastStatusRequest {
+  reply: (status: FastStatus) => void;
+}
+
+export interface FlexStatus {
+  enabled: boolean;
+  pending: boolean;
+}
+
+export interface FlexStatusRequest {
+  reply: (status: FlexStatus) => void;
+}
 
 export interface FastEntry {
   enabled: boolean;
