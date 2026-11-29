@@ -16,6 +16,10 @@ const PI_PEERS = [
   "typebox"
 ]
 
+const ALLOWED_DEPENDENCIES = [
+  "@aliou/pi-utils-ui"
+]
+
 const UNSUPPORTED_RUNTIME_PATTERNS = [
   {
     needle: "DEFAULT_SUBAGENT_EXTENSION_PATHS"
@@ -110,7 +114,7 @@ def is-allowed-external [specifier: string, local_files: list<string>] {
     return (($specifier | str substring 2..) in $local_files)
   }
   let root = package-root $specifier
-  $root in $PI_PEERS
+  $root in $PI_PEERS or $root in $ALLOWED_DEPENDENCIES
 }
 
 def assert-bundle-inputs [metadata: record] {
@@ -162,12 +166,28 @@ def assert-bundle-externals [externals: list<string>, local_files: list<string>]
   }
 }
 
+def package-dependencies [externals: list<string>] {
+  let packages = (
+    $externals
+    | where {|external| not ($external | str starts-with "node:") and not ($external | str starts-with "./") }
+    | each {|external| package-root $external }
+    | uniq
+    | where {|package| $package in $ALLOWED_DEPENDENCIES }
+  )
+  mut result = {}
+  for package in $packages {
+    $result = ($result | upsert $package "*")
+  }
+  $result
+}
+
 def peer-dependencies [externals: list<string>] {
   let peers = (
     $externals
     | where {|external| not ($external | str starts-with "node:") and not ($external | str starts-with "./") }
     | each {|external| package-root $external }
     | uniq
+    | where {|package| $package not-in $ALLOWED_DEPENDENCIES }
   )
 
   mut result = {}
@@ -294,7 +314,12 @@ def build-entry [entry: record] {
     }
     | flatten
   )
-  let external_args = [ ...$pi_external_args "--external:@harness/*" ...$workspace_args ]
+  let dependency_external_args = (
+    $ALLOWED_DEPENDENCIES
+    | each {|dependency| [ $"--external:($dependency)" $"--external:($dependency)/*" ] }
+    | flatten
+  )
+  let external_args = [ ...$pi_external_args ...$dependency_external_args "--external:@harness/*" ...$workspace_args ]
 
   try {
     mut externals = (build-unit $entrypoint $output_file $external_args $local_files $entry.path)
@@ -306,6 +331,7 @@ def build-entry [entry: record] {
     }
     let peers = peer-dependencies $externals
     let optional_peers = optional-peer-dependencies $peers
+    let dependencies = package-dependencies $externals
 
     let package = {
       name: $entry.packageName
@@ -313,6 +339,7 @@ def build-entry [entry: record] {
       description: $entry.description
       type: "module"
       keywords: ["pi-package"]
+      dependencies: $dependencies
       peerDependencies: $peers
       peerDependenciesMeta: $optional_peers
       pi: {

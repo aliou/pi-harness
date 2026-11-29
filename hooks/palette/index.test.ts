@@ -82,11 +82,19 @@ function createContext(
     async (factory: Parameters<ExtensionUIContext["custom"]>[0]) => {
       let selected: unknown;
       picker = await factory(
-        { terminal: { columns: 80, rows: 24 } } as TUI,
+        {
+          terminal: { columns: 80, rows: 24 },
+          requestRender: vi.fn(),
+        } as unknown as TUI,
         { fg: (_color: string, text: string) => text } as never,
         {
           matches: (data: string, action: string) =>
-            options.select && data === "\r" && action === "tui.select.confirm",
+            (options.select &&
+              data === "\r" &&
+              action === "tui.select.confirm") ||
+            (data === "\u001b" && action === "tui.select.cancel") ||
+            (data === "\u001b[A" && action === "tui.select.up") ||
+            (data === "\u001b[B" && action === "tui.select.down"),
         } as never,
         (value: unknown) => {
           selected = value;
@@ -151,6 +159,80 @@ describe("palette hook", () => {
     await pi.openShortcut("ctrl+p", ctx);
 
     expect(registered.execute).toHaveBeenCalledWith(ctx);
+  });
+
+  it("keeps multi-selection inside the palette overlay", async () => {
+    const onConfirm = vi.fn();
+    const registered: AdPaletteCommand = {
+      id: "skills.relevance",
+      title: "Select skill relevance hints",
+      multiSelect: () => ({
+        items: [
+          { value: "alpha", label: "alpha" },
+          { value: "beta", label: "beta" },
+        ],
+        selectedValues: ["alpha"],
+        onConfirm,
+      }),
+    };
+    const pi = createPi((current) => {
+      current.events.on(AD_PALETTE_READY_EVENT, () => {
+        current.events.emit(AD_PALETTE_REGISTER_EVENT, registered);
+      });
+    });
+    const { ctx, getPicker } = createContext({
+      select: true,
+      query: "skill relevance",
+    });
+
+    await pi.openShortcut("ctrl+p", ctx);
+    const picker = getPicker();
+    assert(picker);
+    const skillView = picker.render(72).join("\n");
+    expect(skillView).toContain("Command palette");
+    expect(skillView).toContain("[x] alpha");
+    expect(skillView).not.toContain("Skill relevance hints");
+    expect(ctx.ui.custom).toHaveBeenCalledOnce();
+
+    picker.handleInput?.(" ");
+    picker.handleInput?.("\u001b[B");
+    picker.handleInput?.(" ");
+    picker.handleInput?.("\r");
+
+    expect(onConfirm).toHaveBeenCalledWith(["beta"]);
+    expect(ctx.ui.custom).toHaveBeenCalledOnce();
+  });
+
+  it("returns from multi-selection to commands on escape", async () => {
+    const registered: AdPaletteCommand = {
+      id: "skills.relevance",
+      title: "Select skill relevance hints",
+      multiSelect: () => ({
+        items: [{ value: "alpha", label: "alpha" }],
+        selectedValues: [],
+        onConfirm: vi.fn(),
+      }),
+    };
+    const pi = createPi((current) => {
+      current.events.on(AD_PALETTE_READY_EVENT, () => {
+        current.events.emit(AD_PALETTE_REGISTER_EVENT, registered);
+      });
+    });
+    const { ctx, getPicker } = createContext({
+      select: true,
+      query: "skill relevance",
+    });
+
+    await pi.openShortcut("ctrl+p", ctx);
+    const picker = getPicker();
+    assert(picker);
+    picker.handleInput?.("\u001b");
+
+    const commandView = picker.render(72).join("\n");
+    expect(commandView).toContain("Command palette");
+    expect(commandView).toContain("Compact session");
+    expect(commandView).not.toContain("[ ] alpha");
+    expect(ctx.ui.custom).toHaveBeenCalledOnce();
   });
 
   it("compacts through the extension context", async () => {

@@ -30,6 +30,7 @@ export function isAdPaletteCommand(value: unknown): value is AdPaletteCommand {
     (command.keywords === undefined ||
       (Array.isArray(command.keywords) &&
         command.keywords.every((keyword) => typeof keyword === "string"))) &&
-    typeof command.execute === "function"
+    (typeof command.execute === "function") !==
+      (typeof command.multiSelect === "function")
   );
 }

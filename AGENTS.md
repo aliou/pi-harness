@@ -42,7 +42,7 @@ pnpm workspaces; Nix environment via `flake.nix`. Unit tests use `memfs` for fil
 
 ## Extension Gist releases
 
-`scripts/extension-gists.json` is the opt-in release manifest for standalone extension Gists; a missing Gist ID is created on first publish and written back to the manifest — review and commit the manifest after a first publish. `pnpm extensions:build` builds each entry as flat ESM; the build fails on third-party `node_modules`, undeclared workspace imports, non-Pi externals, or repository-relative runtime resources. Runtime executables such as `git`, `tmux`, or `zoxide` must be declared in the manifest. Add only extensions that can run without repository-relative assets or external runtime npm dependencies.
+`scripts/extension-gists.json` is the opt-in release manifest for standalone extension Gists; a missing Gist ID is created on first publish and written back to the manifest — review and commit the manifest after a first publish. `pnpm extensions:build` builds each entry as flat ESM; the build fails on third-party `node_modules`, undeclared workspace imports, unapproved externals, or repository-relative runtime resources. Runtime npm dependencies must be listed in `ALLOWED_DEPENDENCIES` in `scripts/publish-extensions.nu` and are emitted as package dependencies. Runtime executables such as `git`, `tmux`, or `zoxide` must be declared in the manifest. Add only extensions that can run without repository-relative assets.
 
 ## Instance isolation
 

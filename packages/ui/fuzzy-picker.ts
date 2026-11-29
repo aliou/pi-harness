@@ -29,7 +29,7 @@ export interface FuzzyPickerKeybindings {
   matches(data: string, action: string): boolean;
 }
 
-interface FuzzyPickerOptions {
+interface FuzzyPickerBaseOptions {
   title?: string;
   items: FuzzyPickerItem[];
   theme: FuzzyPickerTheme;
@@ -37,9 +37,21 @@ interface FuzzyPickerOptions {
   getTerminalRows: () => number;
   emptyText?: string;
   noResultsText?: string;
-  onSelect: (item: FuzzyPickerItem) => void;
   onCancel: () => void;
 }
+
+interface SingleFuzzyPickerOptions extends FuzzyPickerBaseOptions {
+  multiple?: false;
+  onSelect: (item: FuzzyPickerItem) => void;
+}
+
+interface MultipleFuzzyPickerOptions extends FuzzyPickerBaseOptions {
+  multiple: true;
+  selectedValues?: readonly string[];
+  onSelect: (items: FuzzyPickerItem[]) => void;
+}
+
+type FuzzyPickerOptions = SingleFuzzyPickerOptions | MultipleFuzzyPickerOptions;
 
 const WIDTH = 72;
 const HEIGHT = 12;
@@ -65,9 +77,13 @@ export class FuzzyPicker implements Component {
   private readonly input = new Input({ prompt: "> " });
   private filteredItems: FuzzyPickerItem[];
   private selectedIndex = 0;
+  private readonly selectedValues: Set<string>;
 
   constructor(private readonly options: FuzzyPickerOptions) {
     this.filteredItems = options.items;
+    this.selectedValues = new Set(
+      options.multiple ? options.selectedValues : [],
+    );
   }
 
   handleInput(data: string): void {
@@ -91,8 +107,21 @@ export class FuzzyPicker implements Component {
       return;
     }
     if (keybindings.matches(data, "tui.select.confirm")) {
+      if (this.options.multiple) {
+        this.options.onSelect(
+          this.options.items.filter((item) =>
+            this.selectedValues.has(item.value),
+          ),
+        );
+        return;
+      }
       const item = this.filteredItems[this.selectedIndex];
       if (item && !item.disabled) this.options.onSelect(item);
+      return;
+    }
+    if (this.options.multiple && data === " ") {
+      const item = this.filteredItems[this.selectedIndex];
+      if (item) this.toggleItem(item);
       return;
     }
 
@@ -118,7 +147,11 @@ export class FuzzyPicker implements Component {
     const item = this.filteredItems[index];
     if (!item) return undefined;
     this.selectedIndex = index;
-    if (!item.disabled) this.options.onSelect(item);
+    if (this.options.multiple) {
+      this.toggleItem(item);
+    } else if (!item.disabled) {
+      this.options.onSelect(item);
+    }
     return { handled: true, focus: true };
   }
 
@@ -184,7 +217,11 @@ export class FuzzyPicker implements Component {
       0,
       ...this.options.items.map((item) => visibleWidth(item.label)),
     );
-    const labelWidth = Math.min(longestLabel, Math.max(0, width - 4));
+    const checkboxWidth = this.options.multiple ? 4 : 0;
+    const labelWidth = Math.min(
+      longestLabel,
+      Math.max(0, width - 4 - checkboxWidth),
+    );
 
     return Array.from({ length: listRows }, (_, row) => {
       const index = start + row;
@@ -192,6 +229,11 @@ export class FuzzyPicker implements Component {
       if (!item) return "";
       const selected = index === this.selectedIndex;
       const marker = selected ? "› " : "  ";
+      const checkbox = this.options.multiple
+        ? this.selectedValues.has(item.value)
+          ? "[x] "
+          : "[ ] "
+        : "";
       const plainLabel = truncateToWidth(item.label, labelWidth);
       const padding = " ".repeat(
         Math.max(0, labelWidth - visibleWidth(plainLabel)),
@@ -205,7 +247,7 @@ export class FuzzyPicker implements Component {
         ? this.options.theme.fg("muted", `  ${item.description}`)
         : "";
       const line = truncateToWidth(
-        `${marker}${label}${padding}${description}`,
+        `${marker}${checkbox}${label}${padding}${description}`,
         width,
       );
       return line + " ".repeat(Math.max(0, width - visibleWidth(line)));
@@ -234,19 +276,34 @@ export class FuzzyPicker implements Component {
       this.filteredItems.length;
   }
 
+  private toggleItem(item: FuzzyPickerItem): void {
+    if (item.disabled) return;
+    if (this.selectedValues.has(item.value)) {
+      this.selectedValues.delete(item.value);
+    } else {
+      this.selectedValues.add(item.value);
+    }
+  }
+
   private updateFilter(): void {
     const query = this.input.getValue().trim();
-    this.filteredItems = query
+    const matches = query
       ? fuzzyFilter(this.options.items, query, (item) =>
           [item.label, item.description, ...(item.keywords ?? [])]
             .filter(Boolean)
             .join(" "),
         )
       : this.options.items;
-    this.selectedIndex = Math.min(
-      this.selectedIndex,
-      Math.max(0, this.filteredItems.length - 1),
-    );
+    this.filteredItems =
+      query && this.options.multiple
+        ? [
+            ...this.options.items.filter((item) =>
+              this.selectedValues.has(item.value),
+            ),
+            ...matches.filter((item) => !this.selectedValues.has(item.value)),
+          ]
+        : matches;
+    this.selectedIndex = 0;
   }
 }
 

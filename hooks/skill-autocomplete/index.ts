@@ -33,7 +33,14 @@
  * with whatever valid roots exist.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionCommandContext,
+} from "@earendil-works/pi-coding-agent";
+import {
+  AD_PALETTE_READY_EVENT,
+  AD_PALETTE_REGISTER_EVENT,
+} from "@harness/events";
 import {
   getCompletionConfigPath,
   type ResolvedPinnedSkills,
@@ -42,6 +49,7 @@ import {
   resolveSkillsRoots,
 } from "./config";
 import { expandSkillReferences } from "./expand";
+import { formatSkillHint } from "./hints";
 import { createSkillAutocompleteProvider } from "./provider";
 import { renderSkillInvocation, SKILL_INVOCATION_MESSAGE_TYPE } from "./render";
 import {
@@ -53,12 +61,46 @@ import {
 
 /** Source label shown for pinned skills in the `?` completion. */
 const PINNED_LABEL = "pin";
+const SKILL_HINT_MESSAGE_TYPE = "skill-hint";
 
 export default async function (pi: ExtensionAPI) {
   let skillsRoots: SkillsRoot[] = [];
   let pinnedSkills: SkillInfo[] = [];
   let resolvedPinned: ResolvedPinnedSkills = { valid: [], missing: [] };
   let pinnedConfigError: string | undefined;
+  const pendingSkillHints = new Set<string>();
+
+  const registerPaletteCommand = () => {
+    pi.events.emit(AD_PALETTE_REGISTER_EVENT, {
+      id: "skills.relevance",
+      title: "Select skill relevance hints",
+      description: "Choose skills to reference in the next prompt",
+      keywords: ["skills", "hints", "references"],
+      multiSelect: (ctx: ExtensionCommandContext) => ({
+        items: listSkills(skillsRoots, pinnedSkills).map((skill) => ({
+          value: skill.name,
+          label: skill.name,
+          description:
+            `[${skill.sourceLabel}] ${skill.description ?? ""}`.trim(),
+          keywords: [skill.sourceLabel],
+        })),
+        selectedValues: [...pendingSkillHints],
+        onConfirm: (values: string[]) => {
+          pendingSkillHints.clear();
+          for (const value of values) pendingSkillHints.add(value);
+          const count = pendingSkillHints.size;
+          ctx.ui.notify(
+            count === 0
+              ? "No skill relevance hints queued"
+              : `${count} skill relevance hint${count === 1 ? "" : "s"} queued for the next prompt`,
+            "info",
+          );
+        },
+      }),
+    });
+  };
+  registerPaletteCommand();
+  pi.events.on(AD_PALETTE_READY_EVENT, registerPaletteCommand);
 
   try {
     resolvedPinned = resolvePinnedSkills();
@@ -79,15 +121,42 @@ export default async function (pi: ExtensionAPI) {
   );
 
   pi.on("input", (event, ctx) => {
+    const queuedHints =
+      event.source === "interactive"
+        ? new Set(pendingSkillHints)
+        : new Set<string>();
+    if (event.source === "interactive") pendingSkillHints.clear();
     if (skillsRoots.length === 0 && pinnedSkills.length === 0) {
       return { action: "continue" };
     }
 
     try {
-      const result = expandSkillReferences(
-        event.text,
-        listSkills(skillsRoots, pinnedSkills),
-      );
+      const skills = listSkills(skillsRoots, pinnedSkills);
+      const result = expandSkillReferences(event.text, skills);
+      const inlineNames = new Set(result.skills.map((skill) => skill.name));
+      const deliveryOptions = event.streamingBehavior
+        ? { deliverAs: event.streamingBehavior }
+        : undefined;
+
+      for (const skill of skills) {
+        if (!queuedHints.has(skill.name) || inlineNames.has(skill.name)) {
+          continue;
+        }
+        pi.sendMessage(
+          {
+            customType: SKILL_HINT_MESSAGE_TYPE,
+            content: formatSkillHint(skill),
+            display: false,
+            details: {
+              name: skill.name,
+              path: skill.fullPath,
+              description: skill.description,
+            },
+          },
+          deliveryOptions,
+        );
+      }
+
       if (result.skills.length === 0) return { action: "continue" };
 
       const [skill] = result.skills;
@@ -98,9 +167,6 @@ export default async function (pi: ExtensionAPI) {
         };
       }
 
-      const deliveryOptions = event.streamingBehavior
-        ? { deliverAs: event.streamingBehavior }
-        : undefined;
       for (const skill of result.skills) {
         pi.sendMessage(
           {
@@ -128,6 +194,7 @@ export default async function (pi: ExtensionAPI) {
   });
 
   pi.on("session_start", async (_event, ctx) => {
+    pendingSkillHints.clear();
     let resolvedRoots: ResolvedSkillsRoots = { valid: [], missing: [] };
     try {
       resolvedRoots = resolveSkillsRoots();

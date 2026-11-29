@@ -3,7 +3,7 @@ import type {
   ExtensionCommandContext,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import type { TUI } from "@earendil-works/pi-tui";
+import type { TUI, TuiMouseEvent } from "@earendil-works/pi-tui";
 import {
   AD_PALETTE_OPEN_EVENT,
   AD_PALETTE_READY_EVENT,
@@ -118,26 +118,65 @@ async function openPalette(
   const selected = await ctx.ui.custom<AdPaletteCommand | undefined>(
     (currentTui, theme, keybindings, done) => {
       tui = currentTui;
-      return new FuzzyPicker({
-        title: "Command palette",
-        items: registry.list().map((command) => {
-          const view = getCommandView(pi, ctx, command);
-          return {
-            value: command.id,
-            label: view.title,
-            description: view.description,
-            keywords: command.keywords,
-            disabled: view.disabled,
-          };
-        }),
-        emptyText: "No commands registered",
-        noResultsText: "No matching commands",
-        theme,
-        keybindings,
-        getTerminalRows: () => tui.terminal.rows,
-        onSelect: (item) => done(registry.get(item.value)),
-        onCancel: () => done(undefined),
-      });
+      let picker: FuzzyPicker;
+
+      const createCommandPicker = (): FuzzyPicker =>
+        new FuzzyPicker({
+          title: "Command palette",
+          items: registry.list().map((command) => {
+            const view = getCommandView(pi, ctx, command);
+            return {
+              value: command.id,
+              label: view.title,
+              description: view.description,
+              keywords: command.keywords,
+              disabled: view.disabled,
+            };
+          }),
+          emptyText: "No commands registered",
+          noResultsText: "No matching commands",
+          theme,
+          keybindings,
+          getTerminalRows: () => tui.terminal.rows,
+          onSelect: (item) => {
+            const command = registry.get(item.value);
+            if (!command || getCommandView(pi, ctx, command).disabled) return;
+            if (!command.multiSelect) {
+              done(command);
+              return;
+            }
+            const selection = command.multiSelect(ctx);
+            picker = new FuzzyPicker({
+              title: "Command palette",
+              items: selection.items,
+              multiple: true,
+              selectedValues: selection.selectedValues,
+              emptyText: "No items available",
+              noResultsText: "No matching items",
+              theme,
+              keybindings,
+              getTerminalRows: () => tui.terminal.rows,
+              onSelect: (items) => {
+                selection.onConfirm(items.map((selected) => selected.value));
+                done(undefined);
+              },
+              onCancel: () => {
+                picker = createCommandPicker();
+                currentTui.requestRender();
+              },
+            });
+            currentTui.requestRender();
+          },
+          onCancel: () => done(undefined),
+        });
+
+      picker = createCommandPicker();
+      return {
+        render: (width: number) => picker.render(width),
+        handleInput: (data: string) => picker.handleInput(data),
+        handleMouse: (event: TuiMouseEvent) => picker.handleMouse(event),
+        invalidate: () => picker.invalidate(),
+      };
     },
     {
       overlay: true,
@@ -147,7 +186,7 @@ async function openPalette(
   );
 
   if (selected && !getCommandView(pi, ctx, selected).disabled) {
-    await selected.execute(ctx);
+    await selected.execute?.(ctx);
   }
 }
 

@@ -54,10 +54,15 @@ function stashEntry(content: string): SessionEntry {
 function getCommand(
   commands: Map<string, AdPaletteCommand>,
   id: string,
-): AdPaletteCommand {
+): AdPaletteCommand & {
+  execute: (ctx: ExtensionCommandContext) => void | Promise<void>;
+} {
   const command = commands.get(id);
   assert(command, `Missing palette command ${id}`);
-  return command;
+  assert(command.execute, `Missing execute callback ${id}`);
+  return command as AdPaletteCommand & {
+    execute: (ctx: ExtensionCommandContext) => void | Promise<void>;
+  };
 }
 
 describe("editor stash palette commands", () => {

@@ -236,3 +236,93 @@ describe("FuzzyPicker", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 });
+
+describe("FuzzyPicker multiple selection", () => {
+  function createMultiplePicker(
+    items: FuzzyPickerItem[],
+    selectedValues: string[] = [],
+  ) {
+    const onSelect = vi.fn();
+    const onCancel = vi.fn();
+    const picker = new FuzzyPicker({
+      title: "Skills",
+      items,
+      multiple: true,
+      selectedValues,
+      theme,
+      keybindings,
+      getTerminalRows: () => 24,
+      onSelect,
+      onCancel,
+    });
+    return { picker, onSelect, onCancel };
+  }
+
+  it("confirms multiple checked items in library order", () => {
+    const { picker, onSelect } = createMultiplePicker([
+      { value: "alpha", label: "alpha" },
+      { value: "beta", label: "beta" },
+      { value: "gamma", label: "gamma" },
+    ]);
+
+    picker.handleInput(" ");
+    picker.handleInput("\u001b[B");
+    picker.handleInput("\u001b[B");
+    picker.handleInput(" ");
+    picker.handleInput("\r");
+
+    expect(onSelect).toHaveBeenCalledWith([
+      { value: "alpha", label: "alpha" },
+      { value: "gamma", label: "gamma" },
+    ]);
+    expect(plainLines(picker).join("\n")).toContain("[x] alpha");
+  });
+
+  it("keeps checks visible and resets the cursor when filtering", () => {
+    const { picker } = createMultiplePicker([
+      { value: "alpha", label: "alpha" },
+      { value: "beta", label: "beta" },
+      { value: "gamma", label: "gamma" },
+    ]);
+
+    picker.handleInput(" ");
+    picker.handleInput("\u001b[B");
+    for (const character of "bet") picker.handleInput(character);
+    const rendered = plainLines(picker).join("\n");
+
+    expect(rendered).toContain("› [x] alpha");
+    expect(rendered).toContain("[ ] beta");
+    expect(rendered).not.toContain("gamma");
+
+    for (let index = 0; index < 3; index++) picker.handleInput("\u007f");
+    expect(plainLines(picker).join("\n")).toContain("[x] alpha");
+  });
+
+  it("restores initial checks and confirms an empty selection", () => {
+    const { picker, onSelect } = createMultiplePicker(
+      [
+        { value: "alpha", label: "alpha" },
+        { value: "beta", label: "beta" },
+      ],
+      ["alpha"],
+    );
+
+    expect(plainLines(picker).join("\n")).toContain("› [x] alpha");
+    picker.handleInput(" ");
+    picker.handleInput("\r");
+
+    expect(onSelect).toHaveBeenCalledWith([]);
+  });
+
+  it("toggles on mouse click without confirming", () => {
+    const { picker, onSelect } = createMultiplePicker([
+      { value: "alpha", label: "alpha" },
+    ]);
+
+    const result = picker.handleMouse(click(2));
+
+    expect(result).toEqual({ handled: true, focus: true });
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(plainLines(picker).join("\n")).toContain("› [x] alpha");
+  });
+});

@@ -19,9 +19,19 @@ describe("PaletteRegistry", () => {
 });
 
 describe("isAdPaletteCommand", () => {
-  it("requires an identity, title, and execute callback", () => {
+  it("requires an identity, title, and one action", () => {
     expect(isAdPaletteCommand(command())).toBe(true);
     expect(isAdPaletteCommand({ ...command(), execute: undefined })).toBe(
+      false,
+    );
+    expect(
+      isAdPaletteCommand({
+        id: "skills",
+        title: "Skills",
+        multiSelect: vi.fn(),
+      }),
+    ).toBe(true);
+    expect(isAdPaletteCommand({ ...command(), multiSelect: vi.fn() })).toBe(
       false,
     );
     expect(isAdPaletteCommand({ ...command(), id: "" })).toBe(false);

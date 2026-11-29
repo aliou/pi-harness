@@ -4,13 +4,38 @@ export const AD_PALETTE_REGISTER_EVENT = "ad:palette:register";
 export const AD_PALETTE_READY_EVENT = "ad:palette:ready";
 export const AD_PALETTE_OPEN_EVENT = "ad:palette:open";
 
-export interface AdPaletteCommand {
+export interface AdPaletteMultiSelectItem {
+  value: string;
+  label: string;
+  description?: string;
+  keywords?: string[];
+  disabled?: boolean;
+}
+
+export interface AdPaletteMultiSelect {
+  items: AdPaletteMultiSelectItem[];
+  selectedValues: string[];
+  onConfirm: (values: string[]) => void;
+}
+
+interface AdPaletteCommandBase {
   id: string;
   title: string;
   description?: string;
   keywords?: string[];
-  execute: (ctx: ExtensionCommandContext) => void | Promise<void>;
 }
+
+export type AdPaletteCommand = AdPaletteCommandBase &
+  (
+    | {
+        execute: (ctx: ExtensionCommandContext) => void | Promise<void>;
+        multiSelect?: never;
+      }
+    | {
+        multiSelect: (ctx: ExtensionCommandContext) => AdPaletteMultiSelect;
+        execute?: never;
+      }
+  );
 
 export const AD_NOTIFY_DANGEROUS_EVENT = "ad:notify:dangerous";
 export const AD_NOTIFY_ATTENTION_EVENT = "ad:notify:attention";

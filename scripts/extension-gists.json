@@ -3,6 +3,33 @@
   "owner": "aliou",
   "extensions": [
     {
+      "path": "hooks/palette",
+      "packageName": "@aliou/pi-harness-palette",
+      "description": "Command palette for Pi",
+      "public": false,
+      "runtimeExecutables": [],
+      "workspaceBundles": [
+        {
+          "package": "@harness/events",
+          "imports": ["@harness/events"],
+          "entry": "packages/events/index.ts",
+          "file": "workspace-events.js"
+        },
+        {
+          "package": "@harness/models",
+          "imports": ["@harness/models"],
+          "entry": "packages/models/index.ts",
+          "file": "workspace-models.js"
+        },
+        {
+          "package": "@harness/ui",
+          "imports": ["@harness/ui"],
+          "entry": "packages/ui/index.ts",
+          "file": "workspace-ui.js"
+        }
+      ]
+    },
+    {
       "path": "hooks/skill-autocomplete",
       "packageName": "@aliou/pi-harness-skill-autocomplete",
       "description": "Skill autocomplete for Pi",
