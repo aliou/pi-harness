@@ -27,7 +27,8 @@
           "entry": "packages/ui/index.ts",
           "file": "workspace-ui.js"
         }
-      ]
+      ],
+      "gistId": "a10690aa924f2535383147f8cb346efa"
     },
     {
       "path": "hooks/skill-autocomplete",

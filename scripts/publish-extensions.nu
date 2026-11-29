@@ -466,12 +466,12 @@ def publish-entry [manifest: record, build: record, dry_run: bool] {
   let payload = gist-payload $build
 
   if $dry_run {
-    let action = if $entry.gistId == null { "create" } else { $"update ($entry.gistId)" }
+    let action = if $entry.gistId? == null { "create" } else { $"update ($entry.gistId)" }
     print $"Would ($action) Gist for ($entry.path)"
-    return { manifest: $manifest, gistId: $entry.gistId }
+    return { manifest: $manifest, gistId: $entry.gistId? }
   }
 
-  if $entry.gistId == null {
+  if $entry.gistId? == null {
     let existing = find-existing-gist $entry
     if $existing != null {
       let recovered_entry = ($entry | upsert gistId $existing.id)
