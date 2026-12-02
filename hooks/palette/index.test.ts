@@ -197,8 +197,7 @@ describe("palette hook", () => {
     picker.handleInput?.(" ");
     picker.handleInput?.("\u001b[B");
     picker.handleInput?.(" ");
-    picker.handleInput?.("\r");
-
+    picker.handleInput?.("\u0013");
     expect(onConfirm).toHaveBeenCalledWith(["beta"]);
     expect(ctx.ui.custom).toHaveBeenCalledOnce();
   });

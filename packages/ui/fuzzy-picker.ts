@@ -84,6 +84,7 @@ export class FuzzyPicker implements Component {
     this.selectedValues = new Set(
       options.multiple ? options.selectedValues : [],
     );
+    this.updateFilter();
   }
 
   handleInput(data: string): void {
@@ -106,16 +107,20 @@ export class FuzzyPicker implements Component {
       this.moveSelection(1);
       return;
     }
+    if (this.options.multiple && matchesKey(data, "ctrl+s")) {
+      this.options.onSelect(
+        this.options.items.filter((item) =>
+          this.selectedValues.has(item.value),
+        ),
+      );
+      return;
+    }
     if (keybindings.matches(data, "tui.select.confirm")) {
+      const item = this.filteredItems[this.selectedIndex];
       if (this.options.multiple) {
-        this.options.onSelect(
-          this.options.items.filter((item) =>
-            this.selectedValues.has(item.value),
-          ),
-        );
+        if (item) this.toggleItem(item);
         return;
       }
-      const item = this.filteredItems[this.selectedIndex];
       if (item && !item.disabled) this.options.onSelect(item);
       return;
     }
@@ -283,6 +288,11 @@ export class FuzzyPicker implements Component {
     } else {
       this.selectedValues.add(item.value);
     }
+    this.updateFilter();
+    const itemIndex = this.filteredItems.findIndex(
+      (candidate) => candidate.value === item.value,
+    );
+    if (itemIndex >= 0) this.selectedIndex = itemIndex;
   }
 
   private updateFilter(): void {
@@ -294,16 +304,20 @@ export class FuzzyPicker implements Component {
             .join(" "),
         )
       : this.options.items;
-    this.filteredItems =
-      query && this.options.multiple
-        ? [
-            ...this.options.items.filter((item) =>
-              this.selectedValues.has(item.value),
-            ),
-            ...matches.filter((item) => !this.selectedValues.has(item.value)),
-          ]
-        : matches;
-    this.selectedIndex = 0;
+    this.filteredItems = this.options.multiple
+      ? [
+          ...this.options.items.filter((item) =>
+            this.selectedValues.has(item.value),
+          ),
+          ...matches.filter((item) => !this.selectedValues.has(item.value)),
+        ]
+      : matches;
+    this.selectedIndex = this.options.multiple
+      ? this.filteredItems.findIndex(
+          (item) => !this.selectedValues.has(item.value),
+        )
+      : 0;
+    if (this.selectedIndex < 0) this.selectedIndex = 0;
   }
 }
 

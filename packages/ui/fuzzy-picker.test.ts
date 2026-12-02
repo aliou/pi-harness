@@ -269,7 +269,7 @@ describe("FuzzyPicker multiple selection", () => {
     picker.handleInput("\u001b[B");
     picker.handleInput("\u001b[B");
     picker.handleInput(" ");
-    picker.handleInput("\r");
+    picker.handleInput("\u0013");
 
     expect(onSelect).toHaveBeenCalledWith([
       { value: "alpha", label: "alpha" },
@@ -278,7 +278,7 @@ describe("FuzzyPicker multiple selection", () => {
     expect(plainLines(picker).join("\n")).toContain("[x] alpha");
   });
 
-  it("keeps checks visible and resets the cursor when filtering", () => {
+  it("keeps checks visible and selects the first unchecked match when filtering", () => {
     const { picker } = createMultiplePicker([
       { value: "alpha", label: "alpha" },
       { value: "beta", label: "beta" },
@@ -290,9 +290,12 @@ describe("FuzzyPicker multiple selection", () => {
     for (const character of "bet") picker.handleInput(character);
     const rendered = plainLines(picker).join("\n");
 
-    expect(rendered).toContain("› [x] alpha");
-    expect(rendered).toContain("[ ] beta");
+    expect(rendered).toContain("[x] alpha");
+    expect(rendered).toContain("› [ ] beta");
     expect(rendered).not.toContain("gamma");
+    expect(rendered.indexOf("[x] alpha")).toBeLessThan(
+      rendered.indexOf("[ ] beta"),
+    );
 
     for (let index = 0; index < 3; index++) picker.handleInput("\u007f");
     expect(plainLines(picker).join("\n")).toContain("[x] alpha");
@@ -307,11 +310,47 @@ describe("FuzzyPicker multiple selection", () => {
       ["alpha"],
     );
 
-    expect(plainLines(picker).join("\n")).toContain("› [x] alpha");
+    expect(plainLines(picker).join("\n")).toContain("[x] alpha");
+    picker.handleInput("\u001b[A");
     picker.handleInput(" ");
-    picker.handleInput("\r");
+    picker.handleInput("\u0013");
 
     expect(onSelect).toHaveBeenCalledWith([]);
+  });
+
+  it("pins initial and toggled checks above unchecked items", () => {
+    const { picker } = createMultiplePicker(
+      [
+        { value: "alpha", label: "alpha" },
+        { value: "beta", label: "beta" },
+        { value: "gamma", label: "gamma" },
+      ],
+      ["beta"],
+    );
+
+    let rendered = plainLines(picker).join("\n");
+    expect(rendered).toContain("› [ ] alpha");
+    expect(rendered.indexOf("[x] beta")).toBeLessThan(
+      rendered.indexOf("[ ] alpha"),
+    );
+
+    picker.handleInput("\r");
+    rendered = plainLines(picker).join("\n");
+    expect(rendered).toContain("› [x] alpha");
+    expect(rendered.indexOf("[x] beta")).toBeLessThan(
+      rendered.indexOf("[ ] gamma"),
+    );
+  });
+
+  it("toggles with enter without confirming", () => {
+    const { picker, onSelect } = createMultiplePicker([
+      { value: "alpha", label: "alpha" },
+    ]);
+
+    picker.handleInput("\r");
+
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(plainLines(picker).join("\n")).toContain("[x] alpha");
   });
 
   it("toggles on mouse click without confirming", () => {

@@ -143,6 +143,16 @@ afterEach(() => {
 });
 
 describe("skill autocomplete input", () => {
+  it("registers a palette command that matches skills", async () => {
+    const hook = await createHook();
+    const command = hook.paletteCommands.find(
+      (candidate) => candidate.id === "skills.relevance",
+    );
+
+    expect(command?.title).toBe("Select skills to inject");
+    expect(command?.keywords).toContain("skills");
+  });
+
   it("injects a double-question-mark reference on submission", async () => {
     const hook = await createHook();
 

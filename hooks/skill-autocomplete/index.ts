@@ -75,7 +75,7 @@ export default async function (pi: ExtensionAPI) {
   const registerPaletteCommand = () => {
     pi.events.emit(AD_PALETTE_REGISTER_EVENT, {
       id: "skills.relevance",
-      title: "Select skill relevance hints",
+      title: "Select skills to inject",
       description: "Choose skills to reference in the next prompt",
       keywords: ["skills", "hints", "references"],
       multiSelect: (ctx: ExtensionCommandContext) => ({
