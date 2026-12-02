@@ -74,7 +74,7 @@ export function getFuzzyPickerOverlayOptions(
 }
 
 export class FuzzyPicker implements Component {
-  private readonly input = new Input({ prompt: "> " });
+  private readonly input = new Input({ prompt: "› " });
   private filteredItems: FuzzyPickerItem[];
   private selectedIndex = 0;
   private readonly selectedValues: Set<string>;
