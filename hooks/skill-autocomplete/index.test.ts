@@ -6,6 +6,7 @@ import type {
   InputEventResult,
 } from "@earendil-works/pi-coding-agent";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
+import type { AutocompleteProvider } from "@earendil-works/pi-tui";
 import {
   AD_PALETTE_REGISTER_EVENT,
   type AdPaletteCommand,
@@ -47,6 +48,7 @@ async function createHook() {
 
   const events = createEventBus();
   const inputHandlers: InputHandler[] = [];
+  let autocompleteProvider: AutocompleteProvider | undefined;
   let sessionStart: ((ctx: ExtensionContext) => Promise<void>) | undefined;
   const paletteCommands: AdPaletteCommand[] = [];
   events.on(AD_PALETTE_REGISTER_EVENT, (command: unknown) => {
@@ -73,8 +75,16 @@ async function createHook() {
 
   await skillAutocompleteHook(pi);
   const notify = vi.fn();
+  const addAutocompleteProvider = vi.fn(
+    (wrap: (current: AutocompleteProvider) => AutocompleteProvider) => {
+      autocompleteProvider = wrap({
+        getSuggestions: async () => null,
+        applyCompletion: () => ({ lines: [], cursorLine: 0, cursorCol: 0 }),
+      } as AutocompleteProvider);
+    },
+  );
   const ctx = {
-    ui: { notify, addAutocompleteProvider: vi.fn() },
+    ui: { notify, addAutocompleteProvider },
   } as unknown as ExtensionContext;
   assert(sessionStart);
   await sessionStart(ctx);
@@ -97,6 +107,16 @@ async function createHook() {
           streamingBehavior: options.streamingBehavior,
         },
         ctx,
+      );
+    },
+    complete(text: string, prefix: string, value: string) {
+      assert(autocompleteProvider);
+      return autocompleteProvider.applyCompletion(
+        [text],
+        0,
+        text.length,
+        { value, label: value },
+        prefix,
       );
     },
     async startSession() {
@@ -123,10 +143,10 @@ afterEach(() => {
 });
 
 describe("skill autocomplete input", () => {
-  it("keeps single inline expansion unchanged", async () => {
+  it("injects a double-question-mark reference on submission", async () => {
     const hook = await createHook();
 
-    const result = await hook.input("use ?alpha");
+    const result = await hook.input("use ??alpha");
 
     expect(result).toEqual({
       action: "transform",
@@ -135,10 +155,22 @@ describe("skill autocomplete input", () => {
     expect(hook.pi.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("keeps multiple inline expansion unchanged", async () => {
+  it("expands a manually typed triple-question-mark reference", async () => {
     const hook = await createHook();
 
-    const result = await hook.input("use ?alpha and ??beta");
+    const result = await hook.input("read ???alpha");
+
+    expect(result).toEqual({
+      action: "transform",
+      text: "read /skills/alpha/",
+    });
+    expect(hook.pi.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("injects multiple double-question-mark references", async () => {
+    const hook = await createHook();
+
+    const result = await hook.input("use ??alpha and ??beta");
 
     expect(result).toEqual({
       action: "transform",
@@ -185,7 +217,7 @@ describe("skill autocomplete input", () => {
     expect(hook.pi.sendMessage).toHaveBeenCalledTimes(2);
   });
 
-  it("deduplicates queued skills against inline expansion", async () => {
+  it("deduplicates palette and inline hints", async () => {
     const hook = await createHook();
     const command = hook.paletteCommands[0];
     assert(command);
@@ -193,8 +225,8 @@ describe("skill autocomplete input", () => {
 
     const result = await hook.input("use ?alpha");
 
-    expect(result.action).toBe("transform");
-    expect(hook.pi.sendMessage).not.toHaveBeenCalled();
+    expect(result).toEqual({ action: "transform", text: "use " });
+    expect(hook.pi.sendMessage).toHaveBeenCalledOnce();
   });
 
   it("does not consume queued hints for extension input", async () => {
@@ -233,6 +265,80 @@ describe("skill autocomplete input", () => {
     await hook.startSession();
     await hook.input("new session");
 
+    expect(hook.pi.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("queues a hidden hint and removes a single-question-mark token", async () => {
+    const hook = await createHook();
+    const completion = hook.complete("review ?alp", "?alp", "alpha");
+
+    expect(completion.lines).toEqual(["review ?alpha "]);
+    const result = await hook.input(completion.lines[0] ?? "");
+
+    expect(result).toEqual({ action: "transform", text: "review " });
+    expect(hook.pi.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customType: "skill-hint",
+        display: false,
+        content: expect.not.stringContaining("alpha full body"),
+      }),
+      undefined,
+    );
+  });
+
+  it("injects a full skill and removes a double-question-mark token", async () => {
+    const hook = await createHook();
+    const completion = hook.complete("review ??alp", "??alp", "alpha");
+
+    expect(completion.lines).toEqual(["review ??alpha "]);
+    const result = await hook.input(completion.lines[0] ?? "");
+
+    expect(result).toEqual({
+      action: "transform",
+      text: expect.stringContaining(
+        "alpha full body\n</skill>\n\nreview alpha",
+      ),
+    });
+    expect(result).not.toEqual({
+      action: "transform",
+      text: expect.stringContaining("??alp"),
+    });
+    expect(hook.pi.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("delivers multiple injections with streaming behavior", async () => {
+    const hook = await createHook();
+
+    const result = await hook.input("review ??alpha and ??beta", {
+      streamingBehavior: "followUp",
+    });
+
+    expect(result).toEqual({
+      action: "transform",
+      text: "review alpha and beta",
+    });
+    expect(hook.pi.sendMessage).toHaveBeenCalledTimes(2);
+    for (const call of vi.mocked(hook.pi.sendMessage).mock.calls) {
+      expect(call[0]).toEqual(
+        expect.objectContaining({
+          customType: "skill-invocation",
+          display: true,
+          content: expect.stringContaining("full body"),
+        }),
+      );
+      expect(call[1]).toEqual({ deliverAs: "followUp" });
+    }
+  });
+
+  it("deduplicates a hint against full injection of the same skill", async () => {
+    const hook = await createHook();
+
+    const result = await hook.input("review ??alpha and ?alpha");
+
+    expect(result).toEqual({
+      action: "transform",
+      text: expect.stringContaining("alpha full body"),
+    });
     expect(hook.pi.sendMessage).not.toHaveBeenCalled();
   });
 });

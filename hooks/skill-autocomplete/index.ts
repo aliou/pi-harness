@@ -3,10 +3,12 @@
  *
  * On `?<token>` or `??` in the input editor (at a token boundary),
  * suggests skill directories from configurable root paths. `??` forces
- * the full list without a filter. Accepting a completion leaves a compact
- * inline reference. On submission, a single selected skill is embedded in
- * the user message (rendered natively by pi); multiple selected skills
- * become separate skill messages while the skill names remain in the prose.
+ * the full list without a filter. Accepting a completion leaves the full
+ * reference in the editor. On submission, `?` becomes a relevance hint and
+ * is removed, `??` becomes a full injection and retains the skill name, and
+ * `???` becomes the skill directory path. A single injected skill is embedded
+ * in the user message (rendered natively
+ * by pi); multiple injected skills become separate skill messages.
  *
  * The root paths are configured in the completion config file
  * (`$PI_CODING_AGENT_DIR/settings/completion.json`):
@@ -133,13 +135,14 @@ export default async function (pi: ExtensionAPI) {
     try {
       const skills = listSkills(skillsRoots, pinnedSkills);
       const result = expandSkillReferences(event.text, skills);
-      const inlineNames = new Set(result.skills.map((skill) => skill.name));
+      for (const name of result.hintNames) queuedHints.add(name);
+      const expandedNames = new Set(result.skills.map((skill) => skill.name));
       const deliveryOptions = event.streamingBehavior
         ? { deliverAs: event.streamingBehavior }
         : undefined;
 
       for (const skill of skills) {
-        if (!queuedHints.has(skill.name) || inlineNames.has(skill.name)) {
+        if (!queuedHints.has(skill.name) || expandedNames.has(skill.name)) {
           continue;
         }
         pi.sendMessage(
@@ -157,7 +160,11 @@ export default async function (pi: ExtensionAPI) {
         );
       }
 
-      if (result.skills.length === 0) return { action: "continue" };
+      if (result.skills.length === 0) {
+        return result.prose === event.text
+          ? { action: "continue" }
+          : { action: "transform", text: result.prose };
+      }
 
       const [skill] = result.skills;
       if (result.skills.length === 1 && skill) {

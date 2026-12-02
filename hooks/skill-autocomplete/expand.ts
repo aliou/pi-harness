@@ -10,6 +10,7 @@ function formatSkillBlock(skill: SkillInfo): string {
 export interface SkillExpansionResult {
   prose: string;
   skills: ExpandedSkillInvocation[];
+  hintNames: string[];
 }
 
 export interface ExpandedSkillInvocation {
@@ -20,7 +21,7 @@ export interface ExpandedSkillInvocation {
 }
 
 /**
- * Expand known inline skill references while retaining their names in prose.
+ * Expand path and full-skill references and collect single-question-mark hints.
  * A single selected skill is embedded in the user message so pi renders it
  * natively; multiple selected skills are returned for separate skill
  * messages because pi's parser handles one skill block per user message.
@@ -30,31 +31,45 @@ export function expandSkillReferences(
   skills: SkillInfo[],
 ): SkillExpansionResult {
   const skillsByName = new Map(skills.map((skill) => [skill.name, skill]));
-  if (skillsByName.size === 0) return { prose: text, skills: [] };
+  if (skillsByName.size === 0)
+    return { prose: text, skills: [], hintNames: [] };
 
   const names = [...skillsByName.keys()]
     .sort((a, b) => b.length - a.length)
     .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const referencePattern = new RegExp(
-    `(^|\\s)\\?\\??(${names.join("|")})(?=$|[^A-Za-z0-9_.-])`,
+    `(^|\\s)(\\?{1,3})(${names.join("|")})(?=$|[^A-Za-z0-9_.-])([ \\t]?)`,
     "g",
   );
   const selected = new Map<string, SkillInfo>();
+  const hintNames = new Set<string>();
 
   const prose = text.replace(
     referencePattern,
-    (reference, boundary: string, name: string) => {
+    (
+      reference,
+      boundary: string,
+      trigger: string,
+      name: string,
+      trailingSpace: string,
+    ) => {
       const skill = skillsByName.get(name);
       if (!skill) return reference;
-      selected.set(name, skill);
-      return `${boundary}${name}`;
+      if (trigger === "???") {
+        return `${boundary}${skill.directory}/${trailingSpace}`;
+      }
+      if (trigger === "??") {
+        selected.set(name, skill);
+        return `${boundary}${name}${trailingSpace}`;
+      }
+      hintNames.add(name);
+      return boundary;
     },
   );
 
-  if (selected.size === 0) return { prose: text, skills: [] };
-
   return {
     prose,
+    hintNames: [...hintNames],
     skills: [...selected.values()].map((skill) => ({
       name: skill.name,
       path: skill.fullPath,

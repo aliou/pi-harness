@@ -7,7 +7,7 @@
  *   is typed (`?a`), and the doubled-trigger pi-tui patch re-queries on the
  *   second `?` (requires `@aliou/pi-patches`).
  * - `?<token>` or `??<token>` (at least one filter character): shows filtered skills;
- *   pressing Enter replaces `?<token>` with a stable inline skill reference.
+ *   pressing Enter leaves a stable inline skill reference for submission.
  * - `??`: shows every skill without requiring filter text.
  * - `???<token>`: inserts the selected skill's directory path.
  * - `? ` does not show suggestions.
@@ -137,12 +137,13 @@ export function createSkillAutocompleteProvider(
       }
 
       if (prefix.startsWith("?")) {
+        const trigger = prefix.startsWith("??") ? "??" : "?";
         return replaceAutocompletePrefix(
           lines,
           cursorLine,
           cursorCol,
           prefix,
-          `?${item.value} `,
+          `${trigger}${item.value} `,
         );
       }
 

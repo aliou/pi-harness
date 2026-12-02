@@ -182,20 +182,27 @@ test("applies a skill path completion by replacing the ??? token", () => {
   });
 });
 
-test("applies a skill completion by replacing the ? token", () => {
+test.each([
+  { prefix: "?alp", completed: "?alpha " },
+  { prefix: "??alp", completed: "??alpha " },
+])("retains the completed $prefix token until submission", ({
+  prefix,
+  completed,
+}) => {
   const provider = createSkillAutocompleteProvider(current, []);
+  const line = `use ${prefix}`;
   const result = provider.applyCompletion(
-    ["use ?alp"],
+    [line],
     0,
-    8,
+    line.length,
     { value: "alpha", label: "alpha" },
-    "?alp",
+    prefix,
   );
 
   expect(result).toEqual({
-    lines: ["use ?alpha "],
+    lines: [`use ${completed}`],
     cursorLine: 0,
-    cursorCol: 11,
+    cursorCol: 4 + completed.length,
   });
 });
 
@@ -222,7 +229,7 @@ test("delegates applyCompletion when the prefix is not a skill token", () => {
   expect(result).toEqual({ lines: ["x"], cursorLine: 0, cursorCol: 1 });
 });
 
-test("expands multiple skills and retains their names in prose", () => {
+test("expands full injections and retains their names in prose", () => {
   const roots = addSkills({
     documentation:
       "---\nname: documentation\ndescription: Write docs\n---\n\nDocumentation instructions.",
@@ -245,6 +252,25 @@ test("expands multiple skills and retains their names in prose", () => {
   expect(result.prose).toBe(
     "read the documentation skill and the ark-ui skill",
   );
+  expect(result.hintNames).toEqual([]);
+});
+
+test("expands a manually typed triple-question-mark reference to its path", () => {
+  const roots = addSkills({
+    documentation:
+      "---\nname: documentation\ndescription: Write docs\n---\n\nDocumentation instructions.",
+  });
+
+  const result = expandSkillReferences(
+    "read ???documentation",
+    listSkills(roots),
+  );
+
+  expect(result).toEqual({
+    prose: "read /skills/documentation/",
+    skills: [],
+    hintNames: [],
+  });
 });
 
 test("does not partially expand a longer unknown reference", () => {
@@ -261,5 +287,6 @@ test("does not partially expand a longer unknown reference", () => {
   expect(expandSkillReferences("use ?foo_bar", skills)).toEqual({
     prose: "use ?foo_bar",
     skills: [],
+    hintNames: [],
   });
 });
