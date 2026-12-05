@@ -1,6 +1,17 @@
-import type { UserMessage } from "@earendil-works/pi-ai";
+/**
+ * `@rex:` autocomplete provider for rex session and block references.
+ *
+ * On `@rex:<token>` in the input editor, lists matching rex sessions and
+ * blocks. On accept, the completion inserts `@rex:session:<id>` or
+ * `@rex:block:<id>`. The markers stay in the user message verbatim. On
+ * submission, the rex guidance is persisted as a hidden `rex-ref` custom
+ * message delivered alongside the user message.
+ */
+
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createRexAutocompleteProvider } from "./provider";
+
+const REX_REF_MESSAGE_TYPE = "rex-ref";
 
 export default function (pi: ExtensionAPI) {
   if (!process.env.REX_BLOCK) return;
@@ -13,21 +24,23 @@ export default function (pi: ExtensionAPI) {
     );
   });
 
-  pi.on("context", (event) => {
-    const last = event.messages.at(-1);
-    if (last?.role !== "user") return;
+  pi.on("input", (event) => {
+    const refs = extractRexRefs(event.text);
+    if (refs.length === 0) return { action: "continue" };
 
-    const refs = extractRexRefs(messageText(last.content));
-    if (refs.length === 0) return;
+    pi.sendMessage(
+      {
+        customType: REX_REF_MESSAGE_TYPE,
+        content: refs.map(buildGuidanceBlock).join("\n\n"),
+        display: false,
+        details: { refs: refs.map(({ kind, id }) => ({ kind, id })) },
+      },
+      event.streamingBehavior
+        ? { deliverAs: event.streamingBehavior }
+        : undefined,
+    );
 
-    const existing = messageText(last.content);
-    const blocks = refs
-      .map(buildGuidanceBlock)
-      .filter((block) => !existing.includes(block));
-    if (blocks.length === 0) return;
-
-    appendGuidance(last, blocks.join("\n\n"));
-    return { messages: event.messages };
+    return { action: "continue" };
   });
 }
 
@@ -59,29 +72,4 @@ const KIND_GUIDANCE: Record<RexRef["kind"], string> = {
 
 function buildGuidanceBlock(ref: RexRef): string {
   return `"${ref.label}" is a reference to a rex ${ref.kind} with ID \`${ref.id}\`. ${KIND_GUIDANCE[ref.kind]}`;
-}
-
-function messageText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .filter(
-        (block): block is { type: "text"; text: string } =>
-          typeof block === "object" &&
-          block !== null &&
-          "type" in block &&
-          block.type === "text",
-      )
-      .map((block) => block.text)
-      .join("\n");
-  }
-  return "";
-}
-
-function appendGuidance(message: UserMessage, guidance: string) {
-  if (typeof message.content === "string") {
-    message.content = `${message.content}\n\n${guidance}`;
-  } else if (Array.isArray(message.content)) {
-    message.content = [...message.content, { type: "text", text: guidance }];
-  }
 }
