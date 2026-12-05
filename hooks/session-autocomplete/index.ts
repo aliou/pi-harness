@@ -4,12 +4,11 @@
  * On `@@<token>` in the input editor, searches the Sesame index for sessions
  * matching the token (or lists recent sessions for bare `@@`). On accept, the
  * completion inserts `@@<uuid>`. The `@@<uuid>` marker stays in the user
- * message; on each LLM call the `context` event resolves those markers and
- * appends guidance to the referencing user messages so the model knows to call
- * `read_session`. Context changes are non-destructive and never persisted.
+ * message verbatim. On submission, referenced sessions are resolved and the
+ * read_session guidance is persisted as a hidden `session-ref` custom message
+ * delivered alongside the user message.
  */
 
-import type { UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { SessionRef } from "@harness/session-store";
 import {
@@ -19,6 +18,9 @@ import {
   resolveSessionRef,
 } from "@harness/session-store";
 import { createSessionAutocompleteProvider } from "./provider";
+
+/** Custom message type for the hidden session-reference guidance entry. */
+const SESSION_REF_MESSAGE_TYPE = "session-ref";
 
 export default async function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
@@ -30,32 +32,29 @@ export default async function (pi: ExtensionAPI) {
     );
   });
 
-  // If the last message references `@@<uuid>` sessions, append guidance so the
-  // model knows to call read_session. Re-applied before every LLM call.
-  pi.on("context", async (event) => {
-    const last = event.messages.at(-1);
-    if (last?.role !== "user") return;
-
-    const ids = extractSessionIds(messageText(last.content));
-    if (ids.length === 0) return;
+  // Resolve `@@<uuid>` markers in the outgoing message and persist the
+  // read_session guidance as a hidden custom message. The markers stay in
+  // the user message text.
+  pi.on("input", async (event) => {
+    const ids = extractSessionIds(messageText(event.text));
+    if (ids.length === 0) return { action: "continue" };
 
     const resolved = await Promise.all(ids.map((id) => resolveSessionRef(id)));
     const refs = resolved.filter((ref): ref is SessionRef => ref != null);
-    if (refs.length === 0) return;
+    if (refs.length === 0) return { action: "continue" };
 
-    const guidance = buildSessionRefsContent(refs);
-    if (messageText(last.content).includes(guidance)) return;
+    pi.sendMessage(
+      {
+        customType: SESSION_REF_MESSAGE_TYPE,
+        content: buildSessionRefsContent(refs),
+        display: false,
+        details: { ids: refs.map((ref) => ref.id) },
+      },
+      event.streamingBehavior
+        ? { deliverAs: event.streamingBehavior }
+        : undefined,
+    );
 
-    appendGuidance(last, guidance);
-    return { messages: event.messages };
+    return { action: "continue" };
   });
-}
-
-/** Append a text guidance block to a user message (mutates the deep copy). */
-function appendGuidance(message: UserMessage, guidance: string) {
-  if (typeof message.content === "string") {
-    message.content = `${message.content}\n\n${guidance}`;
-  } else if (Array.isArray(message.content)) {
-    message.content = [...message.content, { type: "text", text: guidance }];
-  }
 }
