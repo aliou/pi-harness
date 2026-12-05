@@ -38,7 +38,7 @@ export function expandSkillReferences(
     .sort((a, b) => b.length - a.length)
     .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const referencePattern = new RegExp(
-    `(^|\\s)(\\?{1,3})(${names.join("|")})(?=$|[^A-Za-z0-9_.-])([ \\t]?)`,
+    `(^|(?<=\\s))(\\?{1,3})(${names.join("|")})(?=$|[^A-Za-z0-9_.-])([ \\t]?)`,
     "g",
   );
   const selected = new Map<string, SkillInfo>();

@@ -273,6 +273,24 @@ test("expands a manually typed triple-question-mark reference to its path", () =
   });
 });
 
+test("expands every hint token in a space-separated run", () => {
+  const roots = addSkills({
+    vitest:
+      "---\nname: vitest\ndescription: Test with vitest\n---\n\nVitest instructions.",
+    documentation:
+      "---\nname: documentation\ndescription: Write docs\n---\n\nDocumentation instructions.",
+  });
+
+  const result = expandSkillReferences(
+    "?vitest ?documentation review the tests",
+    listSkills(roots),
+  );
+
+  expect(result.prose).toBe("review the tests");
+  expect(result.skills).toEqual([]);
+  expect(result.hintNames).toEqual(["vitest", "documentation"]);
+});
+
 test("does not partially expand a longer unknown reference", () => {
   const skills = [
     {
